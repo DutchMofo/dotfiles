@@ -12,7 +12,7 @@ blueprint:
       otherwise. Adjustment stops automatically as soon as the controller
       reports the matching *_hold_release state (or any other state change).
   domain: automation
-  source_url: null
+  source_url: https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/home-assistant-light-button-control.yaml
   input:
     remote_entity:
       name: Remote / Controller Entity
