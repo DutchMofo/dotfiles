@@ -1,0 +1,165 @@
+blueprint:
+  name: Dual Light Remote Control (Press/Hold)
+  description: >
+    Controls two separate light entities from the actions of a single
+    remote/controller entity that reports states such as left_press,
+    left_press_release, right_press, right_press_release, left_hold,
+    left_hold_release, right_hold, right_hold_release.
+
+    - A short press (left_press / right_press) toggles the matching light.
+    - Holding (left_hold / right_hold) brightens the light in steps if it is
+      currently below the configured threshold, or dims it in steps
+      otherwise. Adjustment stops automatically as soon as the controller
+      reports the matching *_hold_release state (or any other state change).
+  domain: automation
+  source_url: null
+  input:
+    remote_entity:
+      name: Remote / Controller Entity
+      description: >
+        The entity whose state reflects the button action
+        (e.g. sensor.my_remote_action).
+      selector:
+        entity: {}
+    left_light:
+      name: Left Light
+      description: Light entity controlled by the "left" button.
+      selector:
+        entity:
+          domain: light
+    right_light:
+      name: Right Light
+      description: Light entity controlled by the "right" button.
+      selector:
+        entity:
+          domain: light
+    brightness_threshold:
+      name: Brightness Threshold (%)
+      description: >
+        While holding, the light brightens if its current brightness is
+        below this value, and dims if it is at or above this value.
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 99
+          unit_of_measurement: "%"
+          mode: slider
+    brightness_step:
+      name: Brightness Step (%)
+      description: How much brightness changes per step while holding.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 25
+          unit_of_measurement: "%"
+          mode: slider
+    step_interval:
+      name: Step Interval (seconds)
+      description: How often the brightness is adjusted while holding.
+      default: 0.5
+      selector:
+        number:
+          min: 0.1
+          max: 3
+          step: 0.1
+          unit_of_measurement: "s"
+          mode: slider
+
+mode: parallel
+max: 10
+max_exceeded: silent
+
+trigger:
+  - platform: state
+    entity_id: !input remote_entity
+    to: "left_press"
+    id: left_press
+  - platform: state
+    entity_id: !input remote_entity
+    to: "right_press"
+    id: right_press
+  - platform: state
+    entity_id: !input remote_entity
+    to: "left_hold"
+    id: left_hold
+  - platform: state
+    entity_id: !input remote_entity
+    to: "right_hold"
+    id: right_hold
+
+variables:
+  left_light_entity: !input left_light
+  right_light_entity: !input right_light
+  threshold: !input brightness_threshold
+  step_pct: !input brightness_step
+  interval: !input step_interval
+
+condition: []
+
+action:
+  - choose:
+      # --- Short press: toggle ---
+      - conditions:
+          - condition: trigger
+            id: left_press
+        sequence:
+          - service: light.toggle
+            target:
+              entity_id: "{{ left_light_entity }}"
+
+      - conditions:
+          - condition: trigger
+            id: right_press
+        sequence:
+          - service: light.toggle
+            target:
+              entity_id: "{{ right_light_entity }}"
+
+      # --- Hold: brighten or dim until release ---
+      - conditions:
+          - condition: trigger
+            id: left_hold
+        sequence:
+          - variables:
+              current_pct: >
+                {{ (state_attr(left_light_entity, 'brightness') | float(0) / 255 * 100) | round(0) }}
+              step_signed: >
+                {{ step_pct if current_pct < threshold else -step_pct }}
+          - repeat:
+              while:
+                - condition: state
+                  entity_id: !input remote_entity
+                  state: "left_hold"
+              sequence:
+                - service: light.turn_on
+                  target:
+                    entity_id: "{{ left_light_entity }}"
+                  data:
+                    brightness_step_pct: "{{ step_signed }}"
+                - delay:
+                    seconds: "{{ interval }}"
+
+      - conditions:
+          - condition: trigger
+            id: right_hold
+        sequence:
+          - variables:
+              current_pct: >
+                {{ (state_attr(right_light_entity, 'brightness') | float(0) / 255 * 100) | round(0) }}
+              step_signed: >
+                {{ step_pct if current_pct < threshold else -step_pct }}
+          - repeat:
+              while:
+                - condition: state
+                  entity_id: !input remote_entity
+                  state: "right_hold"
+              sequence:
+                - service: light.turn_on
+                  target:
+                    entity_id: "{{ right_light_entity }}"
+                  data:
+                    brightness_step_pct: "{{ step_signed }}"
+                - delay:
+                    seconds: "{{ interval }}"
