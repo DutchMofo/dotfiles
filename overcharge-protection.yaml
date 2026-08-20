@@ -1,0 +1,71 @@
+blueprint:
+  name: Turn off charger when battery is full
+  description: Turn off a smart plug when charging power stays below a threshold
+  domain: automation
+  source_url: https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/overcharge-protection.yaml
+  input:
+    charger_switch:
+      name: Charger switch
+      description: The smart plug being used for charging
+      selector:
+        entity:
+          domain: switch
+
+    power_sensor:
+      name: Power sensor
+      description: The sensor reporting the plug's power usage in watts
+      selector:
+        entity:
+          domain: sensor
+          device_class: power
+
+    low_power_threshold:
+      name: Low-power threshold
+      description: Turn off charging when power stays below this value
+      default: 8
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 0.1
+          unit_of_measurement: W
+          mode: box
+
+    low_power_duration:
+      name: Low-power duration
+      description: How long power must remain below the threshold
+      default:
+        minutes: 10
+      selector:
+        duration:
+
+mode: restart
+
+triggers:
+  - trigger: state
+    entity_id: !input charger_switch
+    to: "on"
+
+conditions: []
+
+actions:
+  - wait_for_trigger:
+      - trigger: numeric_state
+        entity_id: !input power_sensor
+        below: !input low_power_threshold
+        for: !input low_power_duration
+        id: low_power
+
+      - trigger: state
+        entity_id: !input charger_switch
+        to: "off"
+        id: plug_turned_off
+
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: low_power
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: !input charger_switch
