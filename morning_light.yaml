@@ -7,7 +7,7 @@ blueprint:
     "Next alarm" sensor of the Home Assistant Companion app on Android
     (sensor.<phone>_next_alarm), or any other sensor with device class timestamp.
   domain: automation
-  source_url: "https://raw.githubusercontent.com/DutchMofo/dotfiles/master/morning_light.yaml"
+  source_url: "https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/morning_light.yaml"
   input:
     alarm_sensor:
       name: Alarm sensor
