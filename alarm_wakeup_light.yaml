@@ -26,7 +26,7 @@ blueprint:
         entity:
           multiple: true
           filter:
-            - domain: [device_tracker, person]
+            - domain: [device_tracker, person, binary_sensor]
     window_start:
       name: Window start
       description: >
@@ -98,7 +98,7 @@ trigger:
       {% set we = window_end | string %}
       {% for s in alarm_sensors %}
         {% set p = presence_entities[loop.index0] if loop.index0 < presence_entities | length else none %}
-        {% set home = p is none or is_state(p, 'home') %}
+        {% set home = p is none or is_state(p, ['home', 'on']) %}
         {% set v = states(s) %}
         {% if home and v not in ['unknown', 'unavailable', 'none', ''] %}
           {% set t = as_datetime(v) %}
