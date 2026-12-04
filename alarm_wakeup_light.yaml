@@ -2,9 +2,10 @@ blueprint:
   name: Wake-up light before phone alarm
   description: >
     Turns a light on X minutes before the next alarm of any selected phone.
-    A phone is only considered if it is home. Brightness and transition are configurable.
+    A phone is only considered if it is home, and only if the alarm time
+    falls within the configured time window (which may cross midnight).
   domain: automation
-  source_url: "https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/alarm_wakeup_light.yaml"
+  source_url: https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/alarm_wakeup_light.yaml
   input:
     alarm_sensors:
       name: Next alarm sensors
@@ -26,6 +27,21 @@ blueprint:
           multiple: true
           filter:
             - domain: [device_tracker, person]
+    window_start:
+      name: Window start
+      description: >
+        Only alarms at or after this time count. May be later than the end
+        time (e.g. 23:00 to 09:00). If start equals end, the window is
+        always open.
+      default: "22:00:00"
+      selector:
+        time:
+    window_end:
+      name: Window end
+      description: Only alarms before this time count.
+      default: "10:00:00"
+      selector:
+        time:
     light_target:
       name: Light(s)
       selector:
@@ -66,39 +82,40 @@ mode: single
 max_exceeded: silent
 
 
-variables:
+trigger_variables:
   alarm_sensors: !input alarm_sensors
   presence_entities: !input presence_entities
+  window_start: !input window_start
+  window_end: !input window_end
   lead_time: !input lead_time
-  brightness_pct: !input brightness_pct
-  transition: !input transition
-  # Sensors whose paired phone is home and which hold a valid timestamp
-  active_sensors: >
-    {% set ns = namespace(r=[]) %}
-    {% for s in alarm_sensors %}
-      {% set p = presence_entities[loop.index0] if loop.index0 < presence_entities | length else none %}
-      {% set home = p is none or is_state(p, 'home') %}
-      {% set v = states(s) %}
-      {% if home and v not in ['unknown','unavailable','none',''] %}
-        {% set ns.r = ns.r + [s] %}
-      {% endif %}
-    {% endfor %}
-    {{ ns.r }}
 
 
 trigger:
-  # Fires when "now" reaches (alarm - lead_time) for each sensor
   - platform: template
     value_template: >
       {% set ns = namespace(hit=false) %}
+      {% set ws = window_start | string %}
+      {% set we = window_end | string %}
       {% for s in alarm_sensors %}
         {% set p = presence_entities[loop.index0] if loop.index0 < presence_entities | length else none %}
         {% set home = p is none or is_state(p, 'home') %}
         {% set v = states(s) %}
-        {% if home and v not in ['unknown','unavailable','none',''] %}
+        {% if home and v not in ['unknown', 'unavailable', 'none', ''] %}
           {% set t = as_datetime(v) %}
-          {% if t is not none and now() >= (t - timedelta(minutes=lead_time | float(5))) and now() < t %}
-            {% set ns.hit = true %}
+          {% if t is not none %}
+            {% set tl = as_local(t).strftime('%H:%M:%S') %}
+            {% if ws == we %}
+              {% set in_window = true %}
+            {% elif ws < we %}
+              {% set in_window = ws <= tl < we %}
+            {% else %}
+              {% set in_window = tl >= ws or tl < we %}
+            {% endif %}
+            {% if in_window
+                  and now() >= (t - timedelta(minutes=lead_time | float(5)))
+                  and now() < t %}
+              {% set ns.hit = true %}
+            {% endif %}
           {% endif %}
         {% endif %}
       {% endfor %}
@@ -109,6 +126,5 @@ action:
   - service: light.turn_on
     target: !input light_target
     data:
-      brightness_pct: "{{ brightness_pct | int }}"
-      transition: "{{ transition | int }}"
-  
+      brightness_pct: !input brightness_pct
+      transition: !input transition
