@@ -111,3 +111,4 @@ action:
     data:
       brightness_pct: "{{ brightness_pct | int }}"
       transition: "{{ transition | int }}"
+  
