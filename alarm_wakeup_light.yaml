@@ -4,7 +4,7 @@ blueprint:
     Turns a light on X minutes before the next alarm of any selected phone.
     A phone is only considered if it is home. Brightness and transition are configurable.
   domain: automation
-  source_url: ""
+  source_url: "https://raw.githubusercontent.com/DutchMofo/dotfiles/refs/heads/master/alarm_wakeup_light.yaml"
   input:
     alarm_sensors:
       name: Next alarm sensors
