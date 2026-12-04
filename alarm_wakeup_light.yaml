@@ -1,0 +1,113 @@
+blueprint:
+  name: Wake-up light before phone alarm
+  description: >
+    Turns a light on X minutes before the next alarm of any selected phone.
+    A phone is only considered if it is home. Brightness and transition are configurable.
+  domain: automation
+  source_url: ""
+  input:
+    alarm_sensors:
+      name: Next alarm sensors
+      description: One "Next Alarm" sensor per phone (Companion app).
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: sensor
+              device_class: timestamp
+    presence_entities:
+      name: Presence entities
+      description: >
+        Presence entities in the SAME ORDER as the alarm sensors above
+        (phone 1 alarm sensor -> phone 1 tracker, etc.).
+        Use device_tracker or person entities.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: [device_tracker, person]
+    light_target:
+      name: Light(s)
+      selector:
+        target:
+          entity:
+            domain: light
+    lead_time:
+      name: Lead time (minutes before alarm)
+      default: 5
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+          mode: box
+    brightness_pct:
+      name: Brightness
+      default: 70
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    transition:
+      name: Transition time
+      description: Seconds the light takes to fade to the target brightness.
+      default: 60
+      selector:
+        number:
+          min: 0
+          max: 600
+          unit_of_measurement: s
+          mode: box
+
+
+mode: single
+max_exceeded: silent
+
+
+variables:
+  alarm_sensors: !input alarm_sensors
+  presence_entities: !input presence_entities
+  lead_time: !input lead_time
+  brightness_pct: !input brightness_pct
+  transition: !input transition
+  # Sensors whose paired phone is home and which hold a valid timestamp
+  active_sensors: >
+    {% set ns = namespace(r=[]) %}
+    {% for s in alarm_sensors %}
+      {% set p = presence_entities[loop.index0] if loop.index0 < presence_entities | length else none %}
+      {% set home = p is none or is_state(p, 'home') %}
+      {% set v = states(s) %}
+      {% if home and v not in ['unknown','unavailable','none',''] %}
+        {% set ns.r = ns.r + [s] %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.r }}
+
+
+trigger:
+  # Fires when "now" reaches (alarm - lead_time) for each sensor
+  - platform: template
+    value_template: >
+      {% set ns = namespace(hit=false) %}
+      {% for s in alarm_sensors %}
+        {% set p = presence_entities[loop.index0] if loop.index0 < presence_entities | length else none %}
+        {% set home = p is none or is_state(p, 'home') %}
+        {% set v = states(s) %}
+        {% if home and v not in ['unknown','unavailable','none',''] %}
+          {% set t = as_datetime(v) %}
+          {% if t is not none and now() >= (t - timedelta(minutes=lead_time | float(5))) and now() < t %}
+            {% set ns.hit = true %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.hit }}
+
+
+action:
+  - service: light.turn_on
+    target: !input light_target
+    data:
+      brightness_pct: "{{ brightness_pct | int }}"
+      transition: "{{ transition | int }}"
